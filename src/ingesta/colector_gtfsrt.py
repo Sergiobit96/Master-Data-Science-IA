@@ -8,15 +8,23 @@ poder calcular después el tiempo de actividad y los huecos de captura.
 Uso:
     python -m src.ingesta.colector_gtfsrt            # bucle continuo
     python -m src.ingesta.colector_gtfsrt --una-vez  # una sola pasada (pruebas)
+
+Con ESTATICO_DIARIO=1 el colector lanza también, en un hilo aparte, la descarga del
+GTFS estático al arrancar y cada día a partir de HORA_ESTATICO_UTC. Sirve donde no hay
+cron que comparta disco con el colector (p. ej. Railway, cuyo volumen es de un solo
+servicio). En el servidor con systemd se deja sin activar: allí lo hace el cron.
 """
 import argparse
 import gzip
 import logging
+import os
 import signal
+import threading
 import time
 
 import requests
 
+from src.ingesta import descargar_gtfs_estatico
 from src.ingesta.comun import RAW_DIR, USER_AGENT, ahora_utc, escribir_atomico, registrar_evento, sha256
 
 FEEDS = {
@@ -25,6 +33,9 @@ FEEDS = {
 }
 INTERVALO_S = 20  # según la ficha de Renfe, los feeds se actualizan cada 20 s
 TIMEOUT_S = 15    # menor que el intervalo, para que una petición colgada no se solape con la siguiente
+
+ESTATICO_DIARIO = os.environ.get("ESTATICO_DIARIO") == "1"
+HORA_ESTATICO_UTC = int(os.environ.get("HORA_ESTATICO_UTC", "3"))  # 03 UTC = 04/05 en Madrid
 
 DIR_GTFSRT = RAW_DIR / "gtfsrt"
 log = logging.getLogger("colector_gtfsrt")
@@ -72,6 +83,25 @@ def capturar_feed(sesion, nombre, url, ultimo_hash):
     return evento, huella
 
 
+def _descargar_estatico():
+    try:
+        descargar_gtfs_estatico.main()
+    except Exception:  # un fallo del estático no debe tumbar el colector
+        log.exception("Fallo inesperado en la descarga del GTFS estático")
+
+
+def tocar_estatico(ultimo_dia, hilo):
+    """Lanza la descarga diaria del GTFS estático si toca. Devuelve (ultimo_dia, hilo)."""
+    momento = ahora_utc()
+    toca = ultimo_dia is None or (momento.date() != ultimo_dia and momento.hour >= HORA_ESTATICO_UTC)
+    if not toca or (hilo is not None and hilo.is_alive()):
+        return ultimo_dia, hilo
+    # En un hilo: la descarga puede tardar hasta 2 min y no debe abrir huecos en las capturas
+    hilo = threading.Thread(target=_descargar_estatico, name="gtfs_estatico", daemon=True)
+    hilo.start()
+    return momento.date(), hilo
+
+
 def ruta_log_del_dia():
     return DIR_GTFSRT / "_log" / f"capturas_{ahora_utc():%Y-%m-%d}.jsonl"
 
@@ -87,8 +117,11 @@ def ejecutar(una_vez=False):
     ultimos_hashes = {nombre: None for nombre in FEEDS}
 
     log.info("Colector iniciado. Datos en %s, intervalo %ss", DIR_GTFSRT, INTERVALO_S)
+    dia_estatico, hilo_estatico = None, None
     while not _parar:
         inicio_vuelta = time.monotonic()
+        if ESTATICO_DIARIO and not una_vez:
+            dia_estatico, hilo_estatico = tocar_estatico(dia_estatico, hilo_estatico)
         for nombre, url in FEEDS.items():
             evento, ultimos_hashes[nombre] = capturar_feed(sesion, nombre, url, ultimos_hashes[nombre])
             registrar_evento(ruta_log_del_dia(), evento)
