@@ -1,0 +1,17 @@
+[Unit]
+Description=Colector GTFS-RT Renfe Cercanias (TFM Evolve)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tfm
+WorkingDirectory=/opt/tfm-cercanias
+Environment=DATA_DIR=/srv/tfm-cercanias/data
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/tfm-cercanias/.venv/bin/python -m src.ingesta.colector_gtfsrt
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
