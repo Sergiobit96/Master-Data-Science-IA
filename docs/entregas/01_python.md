@@ -37,7 +37,7 @@ Esta actividad tenía que responder tres preguntas de viabilidad de la ficha de 
 | Retraso y estado (circula, cancelado, añadido) de cada tren | Etiqueta de incidencia | GTFS-RT `trip_updates` | ✅ Obtenido (30-nov a 5-dic) |
 | Línea, sentido y hora programada de salida | Variables y unidad de análisis | GTFS estático (`trips`, `routes`, `stop_times`) | ✅ Obtenido (versión del 30-nov) |
 | Avisos de servicio (obras, averías, suspensiones) | Contexto, días atípicos, exclusión de líneas suspendidas | GTFS-RT `alerts` | ✅ Obtenido |
-| Meteorología horaria | Variable explicativa | Open-Meteo | ⏳ Código preparado, no incorporado en esta muestra |
+| Meteorología horaria | Variable explicativa | Open-Meteo | ⏳ Se incorporará en una fase posterior (ver 3.3) |
 | Calendario laboral (festivos) | Variable de calendario | Festivos nacionales, autonómicos y locales | ⏳ Solo 8-dic y 25-dic; faltan los autonómicos y locales |
 | Histórico de varias semanas, con fines de semana | Entrenar y validar con estacionalidad semanal | Colector propio | ⏳ En curso |
 
@@ -81,12 +81,15 @@ Detalle de campos y trampas de lectura: [`data/README.md`](../../data/README.md)
 | **Uso en el proyecto** | Línea, sentido, hora de salida del origen y horario por parada, para validar `delay` |
 | **Limitación detectada** | Las cabeceras y los valores llevan espacios de relleno: hay que aplicar `str.strip()` al leerlo |
 
-### 3.3 Open-Meteo (propuesta, sin incorporar)
+### 3.3 Open-Meteo (pendiente para una fase posterior)
+
+> **Decisión del equipo:** la meteorología queda fuera del alcance de esta actividad y se incorporará más adelante. En esta entrega nos centramos en validar la fuente principal (GTFS-RT) y la definición de incidencia. Hasta entonces, el retraso y las incidencias se analizan sin variables meteorológicas.
 
 | Apartado | Descripción |
 |---|---|
 | **Acceso** | API sin clave: `archive-api.open-meteo.com` (histórico) y `api.open-meteo.com/v1/forecast` |
-| **Estado** | El paso de unión está implementado en la limpieza (`DESCARGAR_METEO`) pero **desactivado** y probado solo con una respuesta simulada. No forma parte de la salida actual |
+| **Estado** | El paso de unión con las celdas ya existe en la limpieza (`DESCARGAR_METEO`), pero está **desactivado** y solo se ha probado con una respuesta simulada. No forma parte de la salida actual |
+| **Qué falta** | Descargar el histórico real del periodo capturado, validar la unión por hora local y revisar las condiciones de uso |
 | **Condiciones de uso** | ⚠️ **Pendiente de revisar** |
 | **Limitaciones** | Un único punto para una red de ~100 km; las horas pasadas son salida de modelo, no observaciones. Alternativa con datos observados: AEMET OpenData (requiere clave) |
 
@@ -298,4 +301,4 @@ El diccionario de datos está en la sección C1 del [notebook de limpieza](../..
 2. Llevar a SQL la tabla `viajes_dia` como base de la capa gold; las celdas se recalcularán en SQL con la granularidad que se decida.
 3. Revisar la exclusión de cancelaciones por obras usando las fechas del texto del aviso, o dejar de aplicarla.
 4. Decidir en equipo si los viajes `sin_avance` cuentan como incidencia o como dato no fiable.
-5. Incorporar meteorología y el calendario completo de festivos.
+5. Incorporar la meteorología (aplazada a una fase posterior, ver 3.3) y el calendario completo de festivos.
