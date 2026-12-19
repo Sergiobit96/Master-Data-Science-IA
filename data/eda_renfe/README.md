@@ -1,25 +1,30 @@
 # EDA de los datos limpios de Renfe Cercanías Madrid
 
-Análisis exploratorio de las tablas que genera `../renfe_limpieza_completo.ipynb` (capturas GTFS-RT del 30-nov al 5-dic de 2026).
+Análisis exploratorio de las tablas que genera `../renfe_limpieza_completo.ipynb` con 19 días de capturas GTFS-RT (30-nov a 18-dic de 2026; 16 días completos).
 
 | Fichero | Contenido |
 |---|---|
-| `renfe_eda.ipynb` | EDA ejecutado, con gráficos: calidad y cobertura, volumen, retrasos, cancelaciones, etiqueta de incidencia, celdas, avisos y validación de `delay` con el GTFS estático |
-| `validacion_gtfs.py` | Script independiente de la validación de `delay` (sección 9 del notebook) |
+| `renfe_eda.ipynb` | EDA ejecutado, con gráficos: calidad y cobertura, volumen, evolución diaria y semanal, retrasos, cancelaciones, etiqueta de incidencia, celdas, avisos y validación de `delay` con el GTFS estático |
+| `unir_gtfs.py` | Une todas las descargas diarias del GTFS estático en un solo zip de viajes de Madrid (`gtfs_madrid_union.zip`) |
+| `validacion_gtfs.py` | Script independiente de la validación de `delay` (sección 10 del notebook) |
 
 ## Cómo reproducirlo
 
-1. Ejecuta `renfe_limpieza_completo.ipynb` con `GTFS_ZIP` apuntando a `data/raw/gtfs_estatico/fecha_descarga=2026-11-30/fomento_transit.zip`.
-   - Las cabeceras y los valores de ese zip llevan espacios de relleno: en la celda B6.1, la función `rd` tiene que aplicar `str.strip()` a los nombres de columna y a los valores, o falla la lectura de `stop_times.txt`.
-   - Guarda además los snapshots limpios en Parquet (`tu` → `snapshots_viajes_madrid.parquet`, `stu` → `snapshots_paradas_madrid.parquet`); los usa la sección 9.
-2. Copia la carpeta de salida `datos_proyecto/` aquí (está en `.gitignore`).
-3. Ejecuta `renfe_eda.ipynb`.
+1. Construye el GTFS unido (los `trip_id` cambian con cada publicación; con un solo día de GTFS el cruce cae al ~66 % a partir del 15-dic):
+   `python unir_gtfs.py ../raw/gtfs_estatico ../gtfs_madrid_union.zip`
+2. Ejecuta `renfe_limpieza_completo.ipynb` con `GTFS_ZIP` apuntando a `data/gtfs_madrid_union.zip`.
+   - Las cabeceras y los valores del GTFS de Renfe llevan espacios de relleno: en la celda B6.1, la función `rd` tiene que aplicar `str.strip()` a los nombres de columna y a los valores.
+   - Guarda además los snapshots limpios en Parquet (`tu` → `snapshots_viajes_madrid.parquet`, `stu` → `snapshots_paradas_madrid.parquet`); los usa la validación.
+3. Copia la carpeta de salida `datos_proyecto/` aquí (está en `.gitignore`).
+4. Ejecuta `renfe_eda.ipynb`.
 
 ## Conclusiones principales
 
-- La **línea** es lo que más separa los retrasos (C1 y C5 puntuales; C4a, C4b, C10, C2 y C8b con retrasos sistemáticos). La franja añade un pico en la punta de la mañana (7-9 h).
-- El `delay` del feed **se mide contra el horario del GTFS estático** (diferencia mediana 0; el 87 % de las lecturas a ±2 min): las diferencias entre líneas son retraso real. El `trip_id` cruza con el GTFS en el ~99 % de los viajes-día.
-- **C10** acumula casi la mitad de las cancelaciones (18 % de sus viajes, todos los días).
-- La exclusión de cancelaciones «por obras» marca 47 de 52 casos en días en los que las obras anunciadas (5-8 dic) aún no habían empezado.
-- C9 ya se excluye como línea suspendida (R15); los otros ~190 viajes `sin_avance` suponen ~9 % de las incidencias y hay que decidir cómo tratarlos.
-- Las celdas línea × franja × día tienen pocos viajes: mejor modelar a nivel viaje-día o agregar franjas.
+- 22.738 viajes-día; incidencia del 24,4 % (laborables 27,5 %, fin de semana 20,1 %, festivo 8-dic 11,7 %). El `trip_id` cruza con el GTFS unido en el 99,1 %.
+- El 7-dic (lunes puente) se opera con horario de festivo: conviene añadirlo a `FESTIVOS`.
+- La **línea** es lo que más separa la incidencia y su orden es estable entre semanas (C1 5,6 % … C4b 40,1 %). C5 empeora semana a semana y C3 mejora.
+- El `delay` del feed **se mide contra el horario del GTFS estático** (diferencia mediana 0; el 86 % de las lecturas a ±2 min).
+- **C10** acumula la mitad de las cancelaciones (451 de 899; 17,6 % de sus viajes, todos los días).
+- La exclusión de cancelaciones «por obras» marca 183 casos, pero solo 52 caen en fechas citadas por los avisos.
+- Viajes fantasma que R15 no detecta: C5 (~455 viajes/día) durante las obras del 5-8 dic y C8a el 12-13 dic (64 % `sin_avance`). Quitar `sin_avance` baja la incidencia al 22,8 %.
+- Las celdas línea × franja × día tienen pocos viajes (mediana 6) y se parecen poco entre laborables (correlación 0,38): mejor modelar a nivel viaje-día o agregar franjas.
